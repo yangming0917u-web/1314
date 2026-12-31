@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#06111d" />
+  <title>EARTH // GUARDIAN</title>
+  <style>
+    :root {
+      --ink: #f4fbff;
+      --muted: #8da9ba;
+      --line: rgba(157, 226, 255, .18);
+      --cyan: #5ee7ff;
+      --cyan-bright: #b8f7ff;
+      --violet: #a980ff;
+      --amber: #ffc87a;
+      --red: #ff5d7d;
+      --panel: rgba(8, 20, 33, .68);
+      --panel-strong: rgba(8, 20, 33, .86);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: #020812;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      letter-spacing: .02em;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      cursor: pointer;
+    }
+
+    #game-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 560px;
+      isolation: isolate;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(10, 54, 86, .38), transparent 38%),
+        radial-gradient(circle at 12% 88%, rgba(46, 24, 100, .22), transparent 28%),
+        #020812;
+    }
+
+    #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+    .grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: .12;
+      mix-blend-mode: screen;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.38'/%3E%3C/svg%3E");
+    }
+
+    .hidden { display: none !important; }
+
+    .hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      padding: clamp(18px, 3vw, 38px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 5;
+    }
+
+    .top-row, .bottom-row { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
+    .bottom-row { align-items: flex-end; }
+
+    .brand-block { display: grid; gap: 5px; }
+    .eyebrow { color: var(--cyan); font-size: 10px; font-weight: 800; letter-spacing: .26em; text-transform: uppercase; }
+    .brand { font-size: clamp(18px, 2.2vw, 28px); letter-spacing: .16em; font-weight: 800; line-height: 1; }
+    .brand-sub { color: var(--muted); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
+
+    .mission-card, .stat-card, .gesture-card, .bottom-tip, .camera-card {
+      border: 1px solid var(--line);
+      background: linear-gradient(135deg, rgba(9, 30, 48, .86), rgba(8, 18, 30, .53));
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255,255,255,.06);
+      backdrop-filter: blur(18px);
+    }
+
+    .mission-card { width: min(330px, 42vw); padding: 16px 18px; border-radius: 16px; }
+    .mission-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--cyan); letter-spacing: .16em; font-weight: 800; text-transform: uppercase; }
+    .mission-title .live { color: #a4ffca; display: inline-flex; gap: 6px; align-items: center; }
+    .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #66ffc2; box-shadow: 0 0 14px #66ffc2; }
+    .mission-copy { margin-top: 11px; font-size: 16px; line-height: 1.35; }
+    .mission-note { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .mission-bar { position: relative; height: 4px; margin-top: 15px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+    .mission-bar > span { position: absolute; inset: 0 auto 0 0; width: 36%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet)); box-shadow: 0 0 18px rgba(94,231,255,.65); transition: width .25s ease; }
+
+    .stats { display: flex; gap: 10px; }
+    .stat-card { min-width: 106px; padding: 12px 14px; border-radius: 14px; }
+    .stat-label { font-size: 9px; text-transform: uppercase; color: var(--muted); letter-spacing: .18em; }
+    .stat-value { margin-top: 4px; font-size: 22px; font-weight: 700; letter-spacing: .04em; }
+    .stat-value small { color: var(--muted); font-size: 11px; font-weight: 500; }
+    .health-wrap { width: min(190px, 24vw); }
+    .health-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .health-number { color: var(--cyan-bright); font-size: 18px; font-weight: 800; }
+    .health-bar { height: 5px; margin-top: 9px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
+    .health-bar span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #64f8d4, #62dfff, #a980ff); box-shadow: 0 0 18px rgba(98,223,255,.7); transition: width .25s ease, background .25s ease; }
+
+    .reticle {
+      position: absolute;
+      z-index: 6;
+      pointer-events: none;
+      width: 70px;
+      height: 70px;
+      margin: -35px 0 0 -35px;
+      transform: translate3d(-100px,-100px,0);
+      transition: opacity .2s ease;
+    }
+    .reticle-ring { position: absolute; inset: 5px; border: 1px solid rgba(160,245,255,.85); border-radius: 50%; box-shadow: 0 0 0 5px rgba(94,231,255,.06), 0 0 25px rgba(94,231,255,.58); }
+    .reticle-ring::before, .reticle-ring::after { content: ""; position: absolute; background: var(--cyan-bright); box-shadow: 0 0 10px var(--cyan); }
+    .reticle-ring::before { width: 1px; height: 18px; left: 50%; top: -9px; }
+    .reticle-ring::after { height: 1px; width: 18px; left: -9px; top: 50%; }
+    .reticle-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%; transform: translate(-50%, -50%); background: #fff; box-shadow: 0 0 12px 3px var(--cyan); }
+    .reticle-label { position: absolute; left: 56px; top: 20px; white-space: nowrap; color: rgba(190,247,255,.78); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
+
+    .gesture-card { display: flex; align-items: center; gap: 11px; padding: 11px 14px; border-radius: 14px; min-width: 190px; }
+    .gesture-icon { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid rgba(94,231,255,.35); border-radius: 10px; color: var(--cyan); font-size: 16px; }
+    .gesture-title { font-size: 12px; font-weight: 700; }
+    .gesture-sub { color: var(--muted); font-size: 10px; margin-top: 2px; }
+    .bottom-tip { padding: 12px 15px; border-radius: 13px; color: var(--muted); font-size: 10px; line-height: 1.45; max-width: 340px; }
+    .bottom-tip strong { color: var(--cyan-bright); font-weight: 700; }
+    .camera-card { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 14px; }
+    #camera-feed { width: 82px; height: 52px; object-fit: cover; border-radius: 9px; transform: scaleX(-1); opacity: .76; background: #030c15; }
+    .camera-meta { padding-right: 7px; }
+    .camera-status { color: #a4ffca; font-size: 10px; font-weight: 700; }
+    .camera-note { color: var(--muted); font-size: 9px; margin-top: 3px; }
+
+    .overlay { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 26px; background: radial-gradient(circle at 50% 50%, rgba(3, 15, 28, .12), rgba(2, 8, 18, .52)); }
+    .start-panel { width: min(720px, 100%); text-align: center; padding: clamp(24px, 6vw, 70px) 30px; }
+    .start-kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--cyan); font-size: 11px; letter-spacing: .32em; font-weight: 800; text-transform: uppercase; }
+    .start-kicker::before, .start-kicker::after { content: ""; width: 34px; height: 1px; background: linear-gradient(90deg, transparent, var(--cyan)); }
+    .start-kicker::after { transform: rotate(180deg); }
+    h1 { margin: 19px 0 11px; font-size: clamp(46px, 10vw, 112px); letter-spacing: -.08em; line-height: .83; font-weight: 800; text-shadow: 0 0 36px rgba(94,231,255,.18); }
+    h1 em { display: block; color: transparent; font-style: normal; background: linear-gradient(120deg, #f5fdff 14%, var(--cyan) 48%, var(--violet) 89%); -webkit-background-clip: text; background-clip: text; }
+    .start-copy { margin: 0 auto; width: min(500px, 100%); color: #a7bdc9; font-size: 14px; line-height: 1.7; }
+    .start-copy strong { color: var(--cyan-bright); font-weight: 650; }
+    .start-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+    .primary-button, .ghost-button { min-height: 48px; border-radius: 12px; padding: 0 22px; font-weight: 800; letter-spacing: .12em; font-size: 11px; text-transform: uppercase; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+    .primary-button { color: #03121b; background: linear-gradient(120deg, #b4f7ff, #5ee7ff 58%, #a980ff); box-shadow: 0 0 32px rgba(94,231,255,.28), inset 0 1px 0 rgba(255,255,255,.8); }
+    .ghost-button { border: 1px solid rgba(157,226,255,.3); color: #b9d9e7; background: rgba(8, 20, 33, .5); }
+    .primary-button:hover, .ghost-button:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(0,0,0,.28), 0 0 28px rgba(94,231,255,.2); }
+    .start-foot { margin-top: 25px; color: #668595; font-size: 10px; letter-spacing: .08em; }
+    .start-foot span { color: #b5ffdc; }
+
+    .gameover-panel { width: min(470px, 100%); padding: 34px; border: 1px solid rgba(255,93,125,.3); border-radius: 22px; background: rgba(8, 17, 29, .85); box-shadow: 0 20px 90px rgba(0,0,0,.46); text-align: center; backdrop-filter: blur(20px); }
+    .gameover-panel h2 { margin: 10px 0 5px; font-size: 42px; letter-spacing: -.06em; }
+    .gameover-panel p { color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .final-score { margin: 22px 0; display: flex; justify-content: center; gap: 30px; }
+    .final-score strong { display: block; margin-top: 5px; font-size: 25px; color: var(--cyan-bright); }
+
+    .flash { position: absolute; inset: 0; z-index: 7; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(184,247,255,.55), transparent 42%); }
+    .flash.pulse { animation: pulse-flash .7s ease-out; }
+    @keyframes pulse-flash { 0% { opacity: 0; } 18% { opacity: .8; } 100% { opacity: 0; } }
+    .toast { position: absolute; z-index: 8; left: 50%; top: 19%; transform: translate(-50%, 0); pointer-events: none; opacity: 0; color: #d7fbff; font-size: 12px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; text-shadow: 0 0 18px rgba(94,231,255,.8); }
+    .toast.show { animation: toast-in 1.3s ease both; }
+    @keyframes toast-in { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.94); } 18%, 75% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -12px) scale(1.04); } }
+
+    @media (max-width: 720px) {
+      .hud { padding: 15px; }
+      .mission-card { width: min(260px, 64vw); padding: 12px; }
+      .stats { gap: 6px; }
+      .stat-card { min-width: 80px; padding: 9px 10px; }
+      .stat-value { font-size: 17px; }
+      .health-wrap { width: min(120px, 30vw); }
+      .bottom-row { align-items: flex-end; }
+      .bottom-tip { max-width: 220px; }
+      .camera-card { padding: 6px; }
+      #camera-feed { width: 64px; height: 44px; }
+      .camera-note { display: none; }
+      .gesture-card { min-width: 0; padding: 9px; }
+      .gesture-sub { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="game-canvas" aria-label="EARTH GUARDIAN 游戏画布"></canvas>
+    <div class="grain"></div>
+
+    <section id="hud" class="hud hidden" aria-live="polite">
+      <div class="top-row">
+        <div class="brand-block">
+          <div class="eyebrow">tactile planetary defense</div>
+          <div class="brand">EARTH // GUARDIAN</div>
+          <div class="brand-sub">手眼同步 · 轨道防线 · 2089</div>
+        </div>
+        <div class="stats">
+          <div class="stat-card"><div class="stat-label">score</div><div id="score" class="stat-value">000000</div></div>
+          <div class="stat-card"><div class="stat-label">combo</div><div id="combo" class="stat-value">x0</div></div>
+          <div class="stat-card health-wrap"><div class="health-head"><div class="stat-label">planet integrity</div><div id="health-number" class="health-number">100%</div></div><div class="health-bar"><span id="health-bar"></span></div></div>
+        </div>
+      </div>
+
+      <div class="top-row" style="align-items:flex-start">
+        <div class="mission-card">
+          <div class="mission-title"><span>active protocol</span><span class="live">live</span></div>
+          <div id="mission-copy" class="mission-copy">收集蓝色生命节点，守住地球核心。</div>
+          <div id="mission-note" class="mission-note">食指移动瞄准，拇指与食指捏合锁定。</div>
+          <div class="mission-bar"><span id="mission-bar"></span></div>
+        </div>
+      </div>
+
+      <div class="bottom-row">
+        <div class="bottom-tip"><strong>手势协议</strong>　移动瞄准 · 捏合收集 · 张掌护盾 · 握拳释放太阳脉冲。没有摄像头时可用鼠标或触控。</div>
+        <div class="gesture-card"><div id="gesture-icon" class="gesture-icon">◎</div><div><div id="gesture-title" class="gesture-title">等待手势</div><div id="gesture-sub" class="gesture-sub">摄像头 / 鼠标就绪</div></div></div>
+        <div class="camera-card"><video id="camera-feed" autoplay muted playsinline></video><div class="camera-meta"><div id="camera-status" class="camera-status">MOUSE FALLBACK</div><div class="camera-note">本地手势通道</div></div></div>
+      </div>
+    </section>
+
+    <div id="reticle" class="reticle"><div class="reticle-ring"></div><div class="reticle-dot"></div><div class="reticle-label">aim / lock</div></div>
+    <div id="flash" class="flash"></div>
+    <div id="toast" class="toast"></div>
+
+    <section id="start-screen" class="overlay">
+      <div class="start-panel">
+        <div class="start-kicker">one hand. one planet.</div>
+        <h1>EARTH<em>GUARDIAN</em></h1>
+        <p class="start-copy">把你的手变成轨道指挥官。<strong>瞄准生命节点，捏合收集能量，张掌撑开护盾，握拳释放太阳脉冲。</strong> 这是一场节奏越来越快的地球保卫战。</p>
+        <div class="start-actions"><button id="start-button" class="primary-button">启动地球核心</button><button id="demo-button" class="ghost-button">观看自动演示</button></div>
+        <div class="start-foot">推荐使用 Chrome / Safari · 首次启动会请求摄像头权限 · <span>拒绝权限仍可用鼠标操作</span></div>
+      </div>
+    </section>
+
+    <section id="gameover-screen" class="overlay hidden">
+      <div class="gameover-panel">
+        <div class="eyebrow">connection lost</div>
+        <h2>地球需要重启</h2>
+        <p>轨道风暴击穿了最后一层防线。下一轮可以更早建立连击，并把太阳脉冲留给高密度风暴。</p>
+        <div class="final-score"><div><div class="stat-label">final score</div><strong id="final-score">000000</strong></div><div><div class="stat-label">best combo</div><strong id="final-combo">x0</strong></div></div>
+        <button id="restart-button" class="primary-button">再次守护地球</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+      const shell = document.getElementById('game-shell');
+      const hud = document.getElementById('hud');
+      const startScreen = document.getElementById('start-screen');
+      const gameoverScreen = document.getElementById('gameover-screen');
+      const reticle = document.getElementById('reticle');
+      const flash = document.getElementById('flash');
+      const toast = document.getElementById('toast');
+      const video = document.getElementById('camera-feed');
+
+      const ui = {
+        score: document.getElementById('score'),
+        combo: document.getElementById('combo'),
+        health: document.getElementById('health-number'),
+        healthBar: document.getElementById('health-bar'),
+        mission: document.getElementById('mission-copy'),
+        missionNote: document.getElementById('mission-note'),
+        missionBar: document.getElementById('mission-bar'),
+        gestureIcon: document.getElementById('gesture-icon'),
+        gestureTitle: document.getElementById('gesture-title'),
+        gestureSub: document.getElementById('gesture-sub'),
+        cameraStatus: document.getElementById('camera-status'),
+        finalScore: document.getElementById('final-score'),
+        finalCombo: document.getElementById('final-combo')
+      };
+
+      const TAU = Math.PI * 2;
+      const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
+      const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const now = () => performance.now();
+
+      const state = {
+        running: false,
+        demo: false,
+        last: 0,
+        time: 0,
+        score: 0,
+        combo: 0,
+        bestCombo: 0,
+        health: 100,
+        wave: 1,
+        waveClock: 0,
+        waveTarget: 18,
+        waveCollected: 0,
+        energy: .15,
+        shield: 1,
+        spawnClock: 0,
+        hazardClock: 0,
+        pulseCooldown: 0,
+        captureCooldown: 0,
+        cameraReady: false,
+        cameraBusy: false,
+        pointer: { x: .5, y: .5, tx: .5, ty: .5, lastX: .5, lastY: .5, active: false, pinch: false, fist: false, open: false, fireEdge: false, source: 'MOUSE' },
+        globe: { rotation: -.34, tilt: .08, spin: 0 },
+        nodes: [],
+        hazards: [],
+        sparks: [],
+        rings: [],
+        stars: [],
+        satellites: [],
+        clouds: []
+      };
+
+      const continents = [
+        [[-1.95,.62],[-1.76,.72],[-1.54,.60],[-1.46,.38],[-1.58,.17],[-1.48,-.06],[-1.69,-.19],[-1.85,-.03],[-2.03,-.15],[-2.15,.12],[-2.12,.4]],
+        [[-1.12,.6],[-.94,.55],[-.82,.38],[-.88,.18],[-.73,.02],[-.85,-.22],[-1.02,-.41],[-1.12,-.72],[-1.34,-.62],[-1.37,-.35],[-1.25,-.11],[-1.34,.12],[-1.29,.39]],
+        [[-.74,.55],[-.32,.64],[-.05,.54],[.14,.38],[.28,.2],[.18,.02],[-.02,-.06],[-.17,.1],[-.4,.04],[-.5,-.18],[-.74,-.12],[-.9,.13],[-.82,.34]],
+        [[.36,.42],[.61,.48],[.82,.35],[1.02,.4],[1.27,.25],[1.39,.05],[1.25,-.14],[1.04,-.2],[.88,-.1],[.7,-.24],[.46,-.15],[.27,.05]],
+        [[1.6,.2],[1.82,.28],[2.08,.17],[2.24,.01],[2.08,-.12],[1.83,-.05]],
+        [[.48,-.43],[.71,-.48],[.89,-.64],[.72,-.81],[.45,-.76],[.33,-.58]],
+        [[-2.64,-.58],[-2.28,-.66],[-1.96,-.77],[-1.66,-.88],[-1.86,-.98],[-2.2,-.92],[-2.52,-.81]]
+      ];
+
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const rect = shell.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+        canvas.style.width = rect.width + 'px';
+        canvas.style.height = rect.height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        state.w = rect.width;
+        state.h = rect.height;
+      }
+
+      function seedWorld() {
+        state.stars.length = 0;
+        state.satellites.length = 0;
+        state.clouds.length = 0;
+        for (let i = 0; i < 170; i++) {
+          state.stars.push({ x: Math.random(), y: Math.random(), size: rand(.35, 1.6), alpha: rand(.18, .9), twinkle: rand(.4, 2.4), phase: rand(0, TAU), tint: Math.random() > .82 ? 'violet' : 'cyan' });
+        }
+        for (let i = 0; i < 3; i++) state.satellites.push({ phase: rand(0, TAU), radius: rand(1.18, 1.45), speed: rand(.06, .12), tilt: rand(-.38, .4), size: rand(.7, 1.2) });
+        for (let i = 0; i < 9; i++) state.clouds.push({ lon: rand(-Math.PI, Math.PI), lat: rand(-.65, .65), width: rand(.1, .28), height: rand(.03, .09), speed: rand(.02, .05), alpha: rand(.08, .2) });
+      }
+
+      function resetGame(demo = false) {
+        state.running = true;
+        state.demo = demo;
+        state.last = now();
+        state.time = 0;
+        state.score = 0;
+        state.combo = 0;
+        state.bestCombo = 0;
+        state.health = 100;
+        state.wave = 1;
+        state.waveClock = 0;
+        state.waveTarget = 18;
+        state.waveCollected = 0;
+        state.energy = .15;
+        state.shield = 1;
+        state.spawnClock = 0;
+        state.hazardClock = 0;
+        state.pulseCooldown = 0;
+        state.captureCooldown = 0;
+        state.nodes.length = 0;
+        state.hazards.length = 0;
+        state.sparks.length = 0;
+        state.rings.length = 0;
+        state.globe.rotation = -.34;
+        state.globe.spin = 0;
+        state.pointer.active = true;
+        for (let i = 0; i < 6; i++) spawnNode(true);
+        for (let i = 0; i < 2; i++) spawnHazard(true);
+        startScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        hud.classList.remove('hidden');
+        updateUI();
+        if (!demo) startCamera();
+        showToast(demo ? 'AUTO PILOT ONLINE' : 'GUARDIAN LINKED');
+        playTone(220, .08, 'sine', .04);
+        playTone(440, .12, 'sine', .03, .05);
+      }
+
+      function startCamera() {
+        if (state.cameraBusy || state.cameraReady || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+        state.cameraBusy = true;
+        ui.cameraStatus.textContent = 'CONNECTING...';
+        window.setTimeout(() => {
+          if (state.cameraBusy && !state.cameraReady) {
+            state.cameraBusy = false;
+            ui.cameraStatus.textContent = 'MOUSE FALLBACK';
+            ui.gestureSub.textContent = '连接超时，鼠标已接管';
+          }
+        }, 3200);
+        if (!window.Hands) {
+          ui.cameraStatus.textContent = 'MOUSE FALLBACK';
+          state.cameraBusy = false;
+          return;
+        }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+          .then(async (stream) => {
+            video.srcObject = stream;
+            await video.play();
+            const hands = new window.Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+            hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: .62, minTrackingConfidence: .58 });
+            hands.onResults(onHandsResults);
+            state.cameraReady = true;
+            state.cameraBusy = false;
+            ui.cameraStatus.textContent = 'HAND LINK ONLINE';
+            const scan = async () => {
+              if (state.cameraReady && video.readyState >= 2) {
+                try { await hands.send({ image: video }); } catch (_) {}
+              }
+              if (state.cameraReady) requestAnimationFrame(scan);
+            };
+            scan();
+          })
+          .catch(() => {
+            state.cameraBusy = false;
+            ui.cameraStatus.textContent = 'MOUSE FALLBACK';
+            ui.gestureSub.textContent = '摄像头不可用，鼠标已接管';
+          });
+      }
+
+      function onHandsResults(results) {
+        const landmarks = results && results.multiHandLandmarks && results.multiHandLandmarks[0];
+        if (!landmarks) {
+          state.pointer.active = false;
+          ui.gestureIcon.textContent = '○';
+          ui.gestureTitle.textContent = '寻找手掌';
+          ui.gestureSub.textContent = '将手放入画面中央';
+          return;
+        }
+        const index = landmarks[8];
+        const thumb = landmarks[4];
+        const pinchDistance = Math.hypot(index.x - thumb.x, index.y - thumb.y);
+        const extended = [8, 12, 16, 20].filter((tip) => landmarks[tip].y < landmarks[tip - 2].y).length;
+        const pinch = pinchDistance < .075;
+        const open = extended >= 3 && !pinch;
+        const fist = extended <= 1 && !pinch;
+        state.pointer.tx = clamp(1 - index.x, .04, .96);
+        state.pointer.ty = clamp(index.y, .08, .94);
+        state.pointer.active = true;
+        state.pointer.source = 'HAND';
+        state.pointer.pinch = pinch;
+        state.pointer.open = open;
+        state.pointer.fist = fist;
+        ui.gestureIcon.textContent = pinch ? '✦' : open ? '✋' : fist ? '●' : '◎';
+        ui.gestureTitle.textContent = pinch ? '捏合锁定' : open ? '护盾展开' : fist ? '脉冲蓄力' : '手眼同步';
+        ui.gestureSub.textContent = pinch ? '释放捏合以确认捕获' : open ? '张掌正在吸收风暴' : fist ? '握拳可释放太阳脉冲' : '食指负责瞄准';
+      }
+
+      function updatePointer(dt) {
+        if (state.demo) {
+          const t = state.time;
+          state.pointer.tx = .5 + Math.cos(t * .42) * .29;
+          state.pointer.ty = .5 + Math.sin(t * .62) * .23;
+          state.pointer.pinch = Math.sin(t * 1.65) > .48;
+          state.pointer.open = Math.sin(t * .48) > .75;
+          state.pointer.fist = !state.pointer.pinch && Math.sin(t * .3) > .93;
+          state.pointer.active = true;
+          state.pointer.source = 'AUTO';
+        }
+        state.pointer.x = lerp(state.pointer.x, state.pointer.tx, 1 - Math.pow(.0001, dt));
+        state.pointer.y = lerp(state.pointer.y, state.pointer.ty, 1 - Math.pow(.0001, dt));
+        state.pointer.dx = state.pointer.x - state.pointer.lastX;
+        state.pointer.dy = state.pointer.y - state.pointer.lastY;
+        state.pointer.lastX = state.pointer.x;
+        state.pointer.lastY = state.pointer.y;
+        reticle.style.transform = `translate3d(${state.pointer.x * state.w - 35}px,${state.pointer.y * state.h - 35}px,0)`;
+        reticle.style.opacity = state.pointer.active ? '1' : '.45';
+      }
+
+      function sphereMetrics() {
+        const min = Math.min(state.w, state.h);
+        return { cx: state.w * .5, cy: state.h * .53, r: clamp(min * .285, 125, 330) };
+      }
+
+      function project(lon, lat, radius = 1) {
+        const g = sphereMetrics();
+        const L = lon + state.globe.rotation;
+        const cosLat = Math.cos(lat);
+        const x = cosLat * Math.sin(L) * radius;
+        const y = Math.sin(lat) * radius;
+        const z = cosLat * Math.cos(L) * radius;
+        return { x: g.cx + x * g.r, y: g.cy - y * g.r * .96, z, x3: x, y3: y };
+      }
+
+      function spawnNode(initial = false) {
+        const node = { lon: rand(-Math.PI, Math.PI), lat: rand(-.82, .82), hue: pick(['cyan', 'violet', 'amber']), life: rand(9, 14), pulse: rand(0, TAU), initial };
+        state.nodes.push(node);
+      }
+
+      function spawnHazard(initial = false) {
+        const g = sphereMetrics();
+        const a = rand(0, TAU);
+        const side = Math.random() > .5 ? 1 : -1;
+        state.hazards.push({ angle: a, distance: rand(1.42, 1.66), speed: rand(.14, .23) + state.wave * .009, spin: rand(-2, 2), damage: rand(6, 11), life: 1, hue: Math.random() > .76 ? 'violet' : 'red', size: rand(.8, 1.25), side, initial });
+        if (g.r < 1) return;
+      }
+
+      function burst(x, y, color = '#5ee7ff', amount = 16) {
+        for (let i = 0; i < amount; i++) {
+          const a = rand(0, TAU), speed = rand(30, 180);
+          state.sparks.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: rand(.45, 1.15), maxLife: 1, size: rand(1, 3), color });
+        }
+      }
+
+      function addRing(x, y, color = '#5ee7ff', max = 100, speed = 180) {
+        state.rings.push({ x, y, r: 5, max, speed, life: 1, color });
+      }
+
+      function captureNode(node, index) {
+        const p = project(node.lon, node.lat);
+        state.nodes.splice(index, 1);
+        state.waveCollected++;
+        state.combo++;
+        state.bestCombo = Math.max(state.bestCombo, state.combo);
+        state.score += 100 + state.combo * 35;
+        state.energy = clamp(state.energy + .19 + Math.min(.12, state.combo * .008), 0, 1);
+        state.shield = clamp(state.shield + .08, 0, 1);
+        burst(p.x, p.y, node.hue === 'violet' ? '#b68cff' : node.hue === 'amber' ? '#ffd27b' : '#86f5ff', 24);
+        addRing(p.x, p.y, node.hue === 'violet' ? '#a980ff' : node.hue === 'amber' ? '#ffc87a' : '#5ee7ff', 115, 220);
+        playTone(node.hue === 'amber' ? 520 : 720 + Math.min(state.combo, 8) * 35, .11, 'triangle', .045);
+        if (state.combo === 5 || state.combo === 10 || state.combo === 20) showToast(`COMBO ${state.combo}`);
+      }
+
+      function firePulse() {
+        if (state.energy < .95 || state.pulseCooldown > 0) return;
+        state.energy = 0;
+        state.pulseCooldown = 2.2;
+        const g = sphereMetrics();
+        state.hazards.forEach((hazard) => { hazard.life = -1; });
+        state.score += state.wave * 420;
+        burst(g.cx, g.cy, '#d5fbff', 90);
+        addRing(g.cx, g.cy, '#a7f5ff', g.r * 1.9, 520);
+        flash.classList.remove('pulse');
+        void flash.offsetWidth;
+        flash.classList.add('pulse');
+        showToast('SOLAR PULSE DEPLOYED');
+        playTone(110, .12, 'sawtooth', .045);
+        playTone(220, .25, 'sine', .035, .04);
+      }
+
+      function attemptCapture() {
+        if (state.captureCooldown > 0) return;
+        state.captureCooldown = .18;
+        const aim = { x: state.pointer.x * state.w, y: state.pointer.y * state.h };
+        let bestIndex = -1, bestDist = 76;
+        state.nodes.forEach((node, i) => {
+          const p = project(node.lon, node.lat);
+          if (p.z < .05) return;
+          const d = distance(aim, p);
+          if (d < bestDist) { bestDist = d; bestIndex = i; }
+        });
+        if (bestIndex >= 0) captureNode(state.nodes[bestIndex], bestIndex);
+      }
+
+      function update(dt) {
+        state.time += dt;
+        state.waveClock += dt;
+        state.spawnClock += dt;
+        state.hazardClock += dt;
+        state.captureCooldown = Math.max(0, state.captureCooldown - dt);
+        state.pulseCooldown = Math.max(0, state.pulseCooldown - dt);
+        updatePointer(dt);
+
+        state.globe.rotation += .018 * dt + state.pointer.dx * 1.6;
+        state.globe.spin = lerp(state.globe.spin, state.pointer.pinch ? state.pointer.dx * 3 : .01, 1 - Math.pow(.01, dt));
+        if (state.pointer.pinch || state.pointer.fireEdge || state.demo && Math.sin(state.time * 1.65) > .48) attemptCapture();
+        state.pointer.fireEdge = false;
+        if (state.pointer.fist) firePulse();
+
+        if (state.pointer.open) {
+          state.shield = clamp(state.shield + dt * .08, 0, 1);
+        } else {
+          state.shield = clamp(state.shield - dt * .006, 0, 1);
+        }
+
+        const spawnGap = Math.max(.62, 1.7 - state.wave * .08);
+        if (state.spawnClock > spawnGap && state.nodes.length < 11) { state.spawnClock = 0; spawnNode(); }
+        const hazardGap = Math.max(.75, 2.35 - state.wave * .1);
+        if (state.hazardClock > hazardGap) { state.hazardClock = 0; spawnHazard(); }
+
+        state.nodes.forEach((node) => { node.life -= dt; node.pulse += dt * 3; });
+        state.nodes = state.nodes.filter((node) => node.life > 0);
+
+        state.hazards.forEach((hazard) => {
+          const slow = state.pointer.open ? .35 : 1;
+          hazard.distance -= hazard.speed * slow * dt;
+          hazard.angle += hazard.spin * dt * .04;
+          if (state.pointer.open && hazard.distance < 1.12) {
+            hazard.life -= dt * .48;
+            const g = sphereMetrics();
+            const hx = g.cx + Math.cos(hazard.angle) * g.r * hazard.distance;
+            const hy = g.cy + Math.sin(hazard.angle) * g.r * hazard.distance * .55;
+            burst(hx, hy, '#a980ff', 2);
+          }
+          if (hazard.distance < 1.005 && hazard.life > 0) {
+            hazard.life = -1;
+            const g = sphereMetrics();
+            const hx = g.cx + Math.cos(hazard.angle) * g.r;
+            const hy = g.cy + Math.sin(hazard.angle) * g.r * .55;
+            const blocked = state.shield > .32 && state.pointer.open;
+            if (blocked) {
+              state.score += 140;
+              state.shield = clamp(state.shield - .14, 0, 1);
+              burst(hx, hy, '#b68cff', 22);
+              addRing(hx, hy, '#b68cff', 76, 260);
+              playTone(180, .09, 'square', .03);
+            } else {
+              state.health = clamp(state.health - hazard.damage, 0, 100);
+              state.combo = 0;
+              burst(hx, hy, '#ff5d7d', 30);
+              addRing(hx, hy, '#ff5d7d', 95, 240);
+              playTone(80, .16, 'sawtooth', .04);
+              showToast('IMPACT DETECTED');
+            }
+          }
+        });
+        state.hazards = state.hazards.filter((hazard) => hazard.life > 0);
+
+        state.sparks.forEach((s) => { s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .97; s.vy *= .97; s.life -= dt; });
+        state.sparks = state.sparks.filter((s) => s.life > 0);
+        state.rings.forEach((r) => { r.r += r.speed * dt; r.life -= dt * (r.speed / r.max) * .65; });
+        state.rings = state.rings.filter((r) => r.life > 0 && r.r < r.max * 1.15);
+
+        if (state.waveClock > 24) {
+          state.waveClock = 0;
+          state.wave++;
+          state.waveCollected = 0;
+          state.waveTarget = 16 + state.wave * 3;
+          state.score += state.wave * 300;
+          showToast(`WAVE ${String(state.wave).padStart(2, '0')}`);
+          for (let i = 0; i < Math.min(3, 1 + (state.wave / 5 | 0)); i++) spawnHazard();
+        }
+
+        if (state.health <= 0) endGame();
+        updateUI();
+      }
+
+      function updateUI() {
+        ui.score.textContent = String(Math.floor(state.score)).padStart(6, '0');
+        ui.combo.textContent = 'x' + state.combo;
+        ui.health.textContent = `${Math.ceil(state.health)}%`;
+        ui.healthBar.style.width = `${state.health}%`;
+        ui.healthBar.style.background = state.health < 30 ? 'linear-gradient(90deg,#ff5d7d,#ff9f75)' : 'linear-gradient(90deg,#64f8d4,#62dfff,#a980ff)';
+        const goal = Math.min(100, (state.waveCollected / Math.max(1, state.waveTarget)) * 100);
+        ui.missionBar.style.width = `${goal}%`;
+        if (state.wave < 3) { ui.mission.textContent = '收集蓝色生命节点，守住地球核心。'; ui.missionNote.textContent = '食指移动瞄准，拇指与食指捏合锁定。'; }
+        else if (state.wave < 6) { ui.mission.textContent = '风暴密度上升，张掌吸收红色碎片。'; ui.missionNote.textContent = `护盾储能 ${(state.shield * 100 | 0)}% · 太阳脉冲 ${(state.energy * 100 | 0)}%`; }
+        else { ui.mission.textContent = '高阶轨道已开启，保持连击突破极限。'; ui.missionNote.textContent = `第 ${state.wave} 波 · 脉冲冷却 ${state.pulseCooldown > 0 ? state.pulseCooldown.toFixed(1) + 's' : 'READY'}`; }
+        if (state.pointer.source === 'AUTO') { ui.cameraStatus.textContent = 'AUTO PILOT'; ui.gestureIcon.textContent = '✦'; ui.gestureTitle.textContent = '自动演示'; ui.gestureSub.textContent = '观测完整游戏循环'; }
+      }
+
+      function endGame() {
+        state.running = false;
+        state.cameraReady = false;
+        if (video.srcObject) video.srcObject.getTracks().forEach((track) => track.stop());
+        ui.finalScore.textContent = String(Math.floor(state.score)).padStart(6, '0');
+        ui.finalCombo.textContent = 'x' + state.bestCombo;
+        gameoverScreen.classList.remove('hidden');
+        playTone(120, .4, 'sawtooth', .04);
+      }
+
+      function draw() {
+        const w = state.w || window.innerWidth;
+        const h = state.h || window.innerHeight;
+        ctx.clearRect(0, 0, w, h);
+        drawSpace(w, h);
+        drawOrbitLines();
+        drawHazards();
+        drawEarth();
+        drawNodes();
+        drawAimLine();
+        drawSparks();
+        drawRings();
+        if (!state.running) drawAttractGlow(w, h);
+      }
+
+      function drawSpace(w, h) {
+        const gradient = ctx.createRadialGradient(w * .5, h * .5, 0, w * .5, h * .5, Math.max(w, h) * .72);
+        gradient.addColorStop(0, '#0a2538');
+        gradient.addColorStop(.42, '#051421');
+        gradient.addColorStop(1, '#020812');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, w, h);
+        for (const star of state.stars) {
+          const twinkle = .6 + Math.sin(state.time * star.twinkle + star.phase) * .35;
+          ctx.globalAlpha = star.alpha * twinkle;
+          ctx.fillStyle = star.tint === 'violet' ? '#b18cff' : '#9feeff';
+          ctx.beginPath();
+          ctx.arc(star.x * w, star.y * h, star.size, 0, TAU);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        const haze = ctx.createLinearGradient(0, h * .08, 0, h * .92);
+        haze.addColorStop(0, 'rgba(4,17,29,0)'); haze.addColorStop(.5, 'rgba(4,17,29,.1)'); haze.addColorStop(1, 'rgba(2,8,18,.38)');
+        ctx.fillStyle = haze; ctx.fillRect(0,0,w,h);
+      }
+
+      function drawOrbitLines() {
+        const g = sphereMetrics();
+        ctx.save();
+        ctx.translate(g.cx, g.cy);
+        ctx.rotate(-.15);
+        ctx.strokeStyle = 'rgba(127,224,255,.1)';
+        ctx.lineWidth = 1;
+        for (const scale of [1.24, 1.45]) {
+          ctx.beginPath(); ctx.ellipse(0, 0, g.r * scale, g.r * scale * .29, 0, 0, TAU); ctx.stroke();
+        }
+        ctx.restore();
+        for (const satellite of state.satellites) {
+          const a = satellite.phase + state.time * satellite.speed;
+          const x = g.cx + Math.cos(a) * g.r * satellite.radius;
+          const y = g.cy + Math.sin(a) * g.r * satellite.radius * .29;
+          const glow = ctx.createRadialGradient(x,y,0,x,y,16);
+          glow.addColorStop(0, 'rgba(184,247,255,.35)'); glow.addColorStop(1, 'rgba(184,247,255,0)');
+          ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x,y,16,0,TAU); ctx.fill();
+          ctx.save(); ctx.translate(x,y); ctx.rotate(a + satellite.tilt); ctx.fillStyle = '#d2f9ff'; ctx.fillRect(-4,-2,8,4); ctx.fillStyle = '#6ab7db'; ctx.fillRect(-10,-1,5,2); ctx.fillRect(5,-1,5,2); ctx.restore();
+        }
+      }
+
+      function drawEarth() {
+        const g = sphereMetrics();
+        const aura = ctx.createRadialGradient(g.cx, g.cy, g.r * .65, g.cx, g.cy, g.r * 1.55);
+        aura.addColorStop(0, 'rgba(30,197,255,.18)'); aura.addColorStop(.52, 'rgba(66,111,255,.08)'); aura.addColorStop(1, 'rgba(66,111,255,0)');
+        ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(g.cx,g.cy,g.r*1.55,0,TAU); ctx.fill();
+        ctx.save();
+        ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r, 0, TAU); ctx.clip();
+        const ocean = ctx.createRadialGradient(g.cx - g.r*.32, g.cy - g.r*.38, g.r*.12, g.cx + g.r*.2, g.cy + g.r*.4, g.r*1.15);
+        ocean.addColorStop(0, '#1d84ad'); ocean.addColorStop(.38, '#0b4e76'); ocean.addColorStop(.78, '#092c4e'); ocean.addColorStop(1, '#05172d');
+        ctx.fillStyle = ocean; ctx.fillRect(g.cx-g.r, g.cy-g.r, g.r*2, g.r*2);
+        const night = ctx.createLinearGradient(g.cx-g.r, g.cy, g.cx+g.r, g.cy);
+        night.addColorStop(0, 'rgba(1,7,21,.12)'); night.addColorStop(.66, 'rgba(1,7,21,.2)'); night.addColorStop(1, 'rgba(1,5,18,.62)');
+        ctx.fillStyle = night; ctx.fillRect(g.cx-g.r, g.cy-g.r, g.r*2, g.r*2);
+
+        for (const polygon of continents) {
+          ctx.beginPath();
+          polygon.forEach(([lon,lat], idx) => { const p = project(lon,lat); if (idx === 0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(50, 173, 128, .74)';
+          ctx.shadowColor = 'rgba(110,255,190,.28)'; ctx.shadowBlur = 7; ctx.fill();
+          ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(126,243,190,.28)'; ctx.lineWidth = 1; ctx.stroke();
+        }
+
+        ctx.lineWidth = 1;
+        for (let lat = -1.2; lat <= 1.2; lat += .4) {
+          ctx.beginPath();
+          for (let i = 0; i <= 60; i++) { const p = project(-Math.PI + i / 60 * TAU, lat); if (i === 0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); }
+          ctx.strokeStyle = 'rgba(152,230,255,.13)'; ctx.stroke();
+        }
+        for (let lon = -Math.PI; lon < Math.PI; lon += .45) {
+          ctx.beginPath();
+          for (let i = 0; i <= 40; i++) { const p = project(lon, -Math.PI/2 + i / 40 * Math.PI); if (i === 0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); }
+          ctx.strokeStyle = 'rgba(152,230,255,.1)'; ctx.stroke();
+        }
+        for (const cloud of state.clouds) {
+          cloud.lon += cloud.speed * .0018;
+          const p = project(cloud.lon, cloud.lat);
+          if (p.z < 0) continue;
+          ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(Math.sin(cloud.lon)*.35); ctx.strokeStyle = `rgba(214,249,255,${cloud.alpha})`; ctx.lineWidth = Math.max(2, g.r * .012); ctx.beginPath(); ctx.ellipse(0,0,g.r*cloud.width,g.r*cloud.height,0,0,TAU); ctx.stroke(); ctx.restore();
+        }
+        const shadow = ctx.createRadialGradient(g.cx - g.r*.3, g.cy - g.r*.4, g.r*.1, g.cx, g.cy, g.r);
+        shadow.addColorStop(0, 'rgba(255,255,255,.04)'); shadow.addColorStop(.7, 'rgba(255,255,255,0)'); shadow.addColorStop(1, 'rgba(0,0,0,.38)');
+        ctx.fillStyle = shadow; ctx.fillRect(g.cx-g.r,g.cy-g.r,g.r*2,g.r*2);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(137,239,255,.65)'; ctx.lineWidth = 1.4; ctx.shadowColor = 'rgba(94,231,255,.65)'; ctx.shadowBlur = 22; ctx.beginPath(); ctx.arc(g.cx,g.cy,g.r,0,TAU); ctx.stroke(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(182,140,255,.28)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g.cx,g.cy,g.r*1.05,-.7,1.55); ctx.stroke();
+        const core = ctx.createRadialGradient(g.cx,g.cy,0,g.cx,g.cy,g.r*.14); core.addColorStop(0,'rgba(210,255,255,.75)'); core.addColorStop(.38,'rgba(94,231,255,.22)'); core.addColorStop(1,'rgba(94,231,255,0)'); ctx.fillStyle=core;ctx.beginPath();ctx.arc(g.cx,g.cy,g.r*.18,0,TAU);ctx.fill();
+      }
+
+      function drawNodes() {
+        for (const node of state.nodes) {
+          const p = project(node.lon,node.lat);
+          if (p.z < .04) continue;
+          const pulse = 1 + Math.sin(node.pulse) * .2;
+          const color = node.hue === 'violet' ? '#b68cff' : node.hue === 'amber' ? '#ffd27b' : '#8ef3ff';
+          const glow = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,24*pulse); glow.addColorStop(0,color + 'bb'); glow.addColorStop(1,color + '00'); ctx.fillStyle=glow;ctx.beginPath();ctx.arc(p.x,p.y,24*pulse,0,TAU);ctx.fill();
+          ctx.save();ctx.translate(p.x,p.y);ctx.rotate(node.pulse*.2);ctx.strokeStyle=color;ctx.fillStyle='rgba(255,255,255,.8)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-7*pulse);ctx.lineTo(6*pulse,0);ctx.lineTo(0,7*pulse);ctx.lineTo(-6*pulse,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+        }
+      }
+
+      function drawHazards() {
+        const g = sphereMetrics();
+        for (const hazard of state.hazards) {
+          const x = g.cx + Math.cos(hazard.angle) * g.r * hazard.distance;
+          const y = g.cy + Math.sin(hazard.angle) * g.r * hazard.distance * .55;
+          const tx = g.cx + Math.cos(hazard.angle) * g.r * (hazard.distance + .22);
+          const ty = g.cy + Math.sin(hazard.angle) * g.r * (hazard.distance + .22) * .55;
+          const color = hazard.hue === 'violet' ? '#ad80ff' : '#ff6686';
+          ctx.save();ctx.strokeStyle=color+'55';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(x,y);ctx.stroke();
+          ctx.translate(x,y);ctx.rotate(hazard.angle + hazard.spin * state.time);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=18;ctx.beginPath();ctx.moveTo(0,-10*hazard.size);ctx.lineTo(5*hazard.size,6*hazard.size);ctx.lineTo(0,3*hazard.size);ctx.lineTo(-5*hazard.size,6*hazard.size);ctx.closePath();ctx.fill();ctx.shadowBlur=0;ctx.restore();
+        }
+      }
+
+      function drawAimLine() {
+        if (!state.running || !state.pointer.active) return;
+        const g = sphereMetrics();
+        const x = state.pointer.x * state.w, y = state.pointer.y * state.h;
+        ctx.save(); ctx.setLineDash([3, 8]); ctx.lineWidth = 1; ctx.strokeStyle = state.pointer.pinch ? 'rgba(184,247,255,.55)' : 'rgba(123,211,235,.18)'; ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(g.cx,g.cy);ctx.stroke();ctx.restore();
+      }
+
+      function drawSparks() {
+        for (const s of state.sparks) { ctx.globalAlpha = clamp(s.life / s.maxLife,0,1);ctx.fillStyle=s.color;ctx.beginPath();ctx.arc(s.x,s.y,s.size*clamp(s.life*2,.5,1.5),0,TAU);ctx.fill(); }
+        ctx.globalAlpha=1;
+      }
+
+      function drawRings() {
+        for (const r of state.rings) { ctx.globalAlpha=clamp(r.life,0,1);ctx.strokeStyle=r.color;ctx.lineWidth=2;ctx.shadowColor=r.color;ctx.shadowBlur=18;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,TAU);ctx.stroke();ctx.shadowBlur=0; }
+        ctx.globalAlpha=1;
+      }
+
+      function drawAttractGlow(w,h) {
+        const g=sphereMetrics();
+        const pulse=1+Math.sin(state.time*.8)*.06;
+        ctx.strokeStyle='rgba(94,231,255,.22)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(g.cx,g.cy,g.r*1.12*pulse,0,TAU);ctx.stroke();
+        ctx.strokeStyle='rgba(168,128,255,.18)';ctx.beginPath();ctx.arc(g.cx,g.cy,g.r*1.25/pulse,0,TAU);ctx.stroke();
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.remove('show'); void toast.offsetWidth; toast.classList.add('show');
+      }
+
+      let audioContext;
+      function playTone(freq, duration, type='sine', volume=.03, delay=0) {
+        try {
+          audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+          const start = audioContext.currentTime + delay;
+          const osc = audioContext.createOscillator(); const gain = audioContext.createGain();
+          osc.type = type; osc.frequency.setValueAtTime(freq,start); osc.frequency.exponentialRampToValueAtTime(Math.max(35,freq*.72),start+duration);
+          gain.gain.setValueAtTime(.0001,start); gain.gain.exponentialRampToValueAtTime(volume,start+.012); gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+          osc.connect(gain); gain.connect(audioContext.destination); osc.start(start); osc.stop(start+duration+.03);
+        } catch (_) {}
+      }
+
+      function setPointerFromEvent(event) {
+        const rect = shell.getBoundingClientRect();
+        state.pointer.tx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+        state.pointer.ty = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+        state.pointer.x = state.pointer.tx;
+        state.pointer.y = state.pointer.ty;
+        state.pointer.active = true;
+        state.pointer.source = 'MOUSE';
+      }
+
+      shell.addEventListener('pointermove', setPointerFromEvent, { passive: true });
+      shell.addEventListener('pointerdown', (event) => { setPointerFromEvent(event); state.pointer.pinch = true; state.pointer.fireEdge = true; playTone(540,.06,'triangle',.025); });
+      window.addEventListener('pointerup', () => { if (!state.cameraReady && !state.demo) state.pointer.pinch = false; });
+      window.addEventListener('keydown', (event) => {
+        if (event.code === 'Space') { event.preventDefault(); state.pointer.fist = true; firePulse(); }
+        if (event.code === 'KeyR' && !state.running) resetGame(false);
+      });
+      window.addEventListener('keyup', (event) => { if (event.code === 'Space' && !state.cameraReady) state.pointer.fist = false; });
+      document.getElementById('start-button').addEventListener('click', () => resetGame(false));
+      document.getElementById('demo-button').addEventListener('click', () => resetGame(true));
+      document.getElementById('restart-button').addEventListener('click', () => resetGame(false));
+      window.addEventListener('resize', resize);
+
+      function frame(timestamp) {
+        const dt = Math.min(.05, Math.max(.001, (timestamp - (state.last || timestamp)) / 1000));
+        state.last = timestamp;
+        if (state.running) update(dt); else { state.time += dt; state.globe.rotation += dt * .012; updatePointer(dt); }
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      resize();
+      seedWorld();
+      state.pointer.active = true;
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
