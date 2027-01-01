@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星环守卫 · Orbit Guard</title>
+<style>
+:root{--bg:#07121f;--ink:#e8f3ff;--muted:#8ca7c2;--cyan:#6de9ff;--gold:#ffd166;--pink:#ff6b9d}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(circle at 50% 0,#132b43 0,#07121f 54%,#040a12 100%);color:var(--ink);font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif}body{display:grid;place-items:center;padding:18px}.shell{width:min(960px,100%)}.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 auto 14px}.eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:11px;color:var(--cyan);font-weight:800}.title{font-size:clamp(27px,5vw,46px);line-height:1;margin:6px 0 0;letter-spacing:-.05em}.sub{margin:8px 0 0;color:var(--muted);font-size:13px}.stats{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}.stat{min-width:78px;padding:9px 12px;border:1px solid #1d3b53;background:#0a1a2a;border-radius:13px}.stat b{display:block;font-size:20px;line-height:1.05}.stat span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}.board{position:relative;overflow:hidden;border-radius:24px;border:1px solid #244661;box-shadow:0 22px 70px #0008,0 0 0 1px #ffffff06 inset;background:#050b14;aspect-ratio:3/2}.board canvas{display:block;width:100%;height:100%;touch-action:none}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#06101ccc,#06101cdd);backdrop-filter:blur(5px);transition:.2s}.overlay.hide{opacity:0;pointer-events:none}.card{width:min(430px,88%);padding:28px;border:1px solid #2b516d;border-radius:22px;background:linear-gradient(140deg,#0d2437f2,#071421f2);box-shadow:0 20px 60px #0008}.card h2{font-size:28px;margin:0 0 10px;letter-spacing:-.04em}.card p{color:#a8c0d6;line-height:1.55;margin:0 0 17px;font-size:14px}.rules{display:grid;gap:8px;color:#c9deef;font-size:13px;margin:0 0 21px}.rules div{display:flex;gap:8px;align-items:center}.dot{width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}button{border:0;border-radius:12px;padding:12px 17px;font:700 14px inherit;cursor:pointer;color:#03131d;background:linear-gradient(135deg,#7ff4ff,#65d6ff);box-shadow:0 9px 25px #53ddff35}button.secondary{margin-left:8px;color:#cde7f8;background:#133048;box-shadow:none}.hint{margin:13px 0 0;color:#6f90aa;font-size:11px}.foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:#7894ad;font-size:11px}.kbd{border:1px solid #31516b;background:#102337;border-radius:5px;padding:2px 5px;color:#b8d6ec}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="top"><div><div class="eyebrow">Canvas arcade · 01</div><h1 class="title">星环守卫</h1><p class="sub">守住核心。转动护盾，接住所有坠落的星屑。</p></div><div class="stats"><div class="stat"><b id="score">0</b><span>得分</span></div><div class="stat"><b id="combo">x0</b><span>连击</span></div><div class="stat"><b id="lives">♥♥♥</b><span>核心</span></div></div></header>
+  <section class="board"><canvas id="game" width="900" height="600" aria-label="星环守卫游戏区域"></canvas><div class="overlay" id="overlay"><div class="card"><div class="eyebrow">ORBIT GUARD</div><h2 id="cardTitle">准备起飞</h2><p id="cardText">小行星会从四面八方袭来。移动鼠标或手指控制护盾方向，让蓝色护盾与星屑相撞。</p><div class="rules"><div><i class="dot"></i><span>键盘 ← → 或 A / D 旋转护盾</span></div><div><i class="dot"></i><span>护盾接住星屑得分，连续接住可叠加连击</span></div><div><i class="dot" style="background:var(--gold);box-shadow:0 0 12px var(--gold)"></i><span>金色星屑价值更高，漏掉三颗就结束</span></div></div><button id="start">开始守护</button><button class="secondary" id="help">玩法提示</button><div class="hint">支持手机触控 · 游戏会自动适应窗口大小</div></div></div></section>
+  <div class="foot"><span>拖动屏幕边缘瞄准护盾 · <span class="kbd">SPACE</span> 暂停</span><span id="status">待机中</span></div>
+</main>
+<script>
+(() => {
+  const cvs=document.getElementById('game'),ctx=cvs.getContext('2d');
+  const scoreEl=document.getElementById('score'),comboEl=document.getElementById('combo'),livesEl=document.getElementById('lives'),statusEl=document.getElementById('status');
+  const overlay=document.getElementById('overlay'),titleEl=document.getElementById('cardTitle'),textEl=document.getElementById('cardText'),startBtn=document.getElementById('start'),helpBtn=document.getElementById('help');
+  const W=900,H=600,CX=W/2,CY=H/2;
+  let state='menu',score=0,combo=0,lives=3,angle=-Math.PI/2,last=0,spawn=0,shake=0,raf=0;
+  let stars=[],particles=[],trails=[];
+  let pointerAngle=angle, keys={};
+  const rand=(a,b)=>a+Math.random()*(b-a), clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const norm=a=>{while(a<-Math.PI)a+=Math.PI*2;while(a>Math.PI)a-=Math.PI*2;return a};
+  function setSize(){const r=cvs.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cvs.width=W*d;cvs.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+  addEventListener('resize',setSize); setSize();
+  function hud(){scoreEl.textContent=score;comboEl.textContent='x'+combo;livesEl.textContent='♥'.repeat(lives)+'♡'.repeat(3-lives);statusEl.textContent=state==='playing'?'守护中':state==='paused'?'已暂停':state==='over'?'核心失守':'待机中'}
+  function reset(){score=0;combo=0;lives=3;angle=-Math.PI/2;pointerAngle=angle;stars=[];particles=[];trails=[];spawn=0;shake=0;hud()}
+  function showMenu(over=false){titleEl.textContent=over?'核心失守':'准备起飞';textEl.textContent=over?`你守住了 ${score} 分。再试一次，看看能否突破记录。`:'小行星会从四面八方袭来。移动鼠标或手指控制护盾方向，让蓝色护盾与星屑相撞。';startBtn.textContent=over?'再来一局':'开始守护';overlay.classList.remove('hide');hud()}
+  function start(){reset();state='playing';overlay.classList.add('hide');hud();last=performance.now();raf=requestAnimationFrame(loop)}
+  function pause(){if(state==='playing'){state='paused';overlay.classList.remove('hide');titleEl.textContent='暂时停靠';textEl.textContent='护盾停在原位。准备好后继续你的轨道。';startBtn.textContent='继续游戏';helpBtn.textContent='重新开始';hud()}else if(state==='paused'){state='playing';overlay.classList.add('hide');last=performance.now();raf=requestAnimationFrame(loop);hud()}}
+  startBtn.onclick=()=>{if(state==='paused')pause();else start()};helpBtn.onclick=()=>{textEl.textContent='蓝色护盾是一段 70° 的弧。让它迎向坠落的星屑，金色星屑得分更高。按 SPACE 可以暂停。';if(state==='menu'||state==='over')return;};
+  function spawnStar(){const edge=Math.floor(rand(0,4));let x,y;if(edge===0){x=rand(30,W-30);y=-24}else if(edge===1){x=W+24;y=rand(30,H-30)}else if(edge===2){x=rand(30,W-30);y=H+24}else{x=-24;y=rand(30,H-30)};const dx=CX-x,dy=CY-y,dist=Math.hypot(dx,dy),speed=rand(65,95)+Math.min(score*.06,50);stars.push({x,y,vx:dx/dist*speed,vy:dy/dist*speed,r:rand(5,9),gold:Math.random()<.12,spin:rand(0,6.2),trail:[]})}
+  function burst(x,y,col,n=14){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-90,90),vy:rand(-90,90),life:rand(.3,.8),max:.8,col,size:rand(1,3.5)})}
+  function drawBg(t){ctx.fillStyle='#050c16';ctx.fillRect(0,0,W,H);const g=ctx.createRadialGradient(CX,CY,0,CX,CY,330);g.addColorStop(0,'#123756');g.addColorStop(.52,'#091b2d');g.addColorStop(1,'#050b14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.save();ctx.globalAlpha=.28;for(let i=0;i<55;i++){const x=(i*173+Math.sin(t*.0002+i)*20)%W,y=(i*97)%H;ctx.fillStyle=i%4?'#9edcff':'#fff';ctx.fillRect(x,y,1.5,1.5)}ctx.restore()}
+  function drawCore(t){ctx.save();ctx.translate(CX,CY);ctx.rotate(t*.0002);ctx.strokeStyle='#3abed5';ctx.globalAlpha=.2;ctx.lineWidth=1;ctx.setLineDash([3,9]);ctx.beginPath();ctx.arc(0,0,82,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=.9;ctx.strokeStyle='#49e3ed';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,52,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=.12;ctx.fillStyle='#40d7ed';ctx.beginPath();ctx.arc(0,0,52,0,Math.PI*2);ctx.fill();ctx.globalAlpha=.9;ctx.fillStyle='#e5fbff';ctx.shadowColor='#43e5ff';ctx.shadowBlur=24;ctx.beginPath();ctx.arc(0,0,12+Math.sin(t*.004)*2,0,Math.PI*2);ctx.fill();ctx.restore()}
+  function drawShield(t){ctx.save();ctx.translate(CX,CY);ctx.rotate(angle);ctx.shadowColor='#62ebff';ctx.shadowBlur=18;ctx.strokeStyle='#77efff';ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.arc(0,0,75,-Math.PI*.61,Math.PI*.61);ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='#d7fbff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,75,-Math.PI*.61,Math.PI*.61);ctx.stroke();ctx.restore()}
+  function drawStar(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.spin);ctx.shadowColor=s.gold?'#ffd166':'#74eaff';ctx.shadowBlur=16;ctx.fillStyle=s.gold?'#ffd166':'#9ceeff';ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?s.r*.45:s.r;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath();ctx.fill();ctx.restore()}
+  function loop(t){if(state!=='playing')return;const dt=Math.min((t-last)/1000,.04);last=t;angle+=norm(pointerAngle-angle)*clamp(dt*8,0,1);spawn-=dt;if(spawn<=0){spawnStar();spawn=clamp(.85-score/900,.26,.85)}
+    drawBg(t); drawCore(t); drawShield(t);
+    for(let i=stars.length-1;i>=0;i--){const s=stars[i];s.x+=s.vx*dt;s.y+=s.vy*dt;s.spin+=dt*2;s.trail.push([s.x,s.y]);if(s.trail.length>5)s.trail.shift();const dist=Math.hypot(s.x-CX,s.y-CY);const a=Math.atan2(s.y-CY,s.x-CX),diff=Math.abs(norm(a-angle));if(dist<88&&dist>58&&diff<.66){const pts=s.gold?30:10;score+=pts+Math.max(0,combo*2);combo++;burst(s.x,s.y,s.gold?'#ffd166':'#6de9ff',s.gold?24:14);stars.splice(i,1);continue}if(dist<25){lives--;combo=0;shake=.4;burst(CX,CY,'#ff6b9d',28);stars.splice(i,1);if(lives<=0){state='over';showMenu(true);return}}drawStar(s)}
+    for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.98;p.vy*=.98;if(p.life<=0){particles.splice(i,1);continue}ctx.globalAlpha=p.life/p.max;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;hud();raf=requestAnimationFrame(loop)}
+  function setPointer(clientX,clientY){const r=cvs.getBoundingClientRect();const x=(clientX-r.left)/r.width*W,y=(clientY-r.top)/r.height*H;pointerAngle=Math.atan2(y-CY,x-CX)}
+  cvs.addEventListener('pointermove',e=>{setPointer(e.clientX,e.clientY)});cvs.addEventListener('pointerdown',e=>{cvs.setPointerCapture(e.pointerId);setPointer(e.clientX,e.clientY)});
+  addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space'){e.preventDefault();pause()} });addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+  setInterval(()=>{if(state==='playing'){if(keys['arrowleft']||keys['a'])pointerAngle-=.13;if(keys['arrowright']||keys['d'])pointerAngle+=.13}},30);
+  drawBg(0);drawCore(0);drawShield(0);hud();
+})();
+</script>
+</body>
+</html>
